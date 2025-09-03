@@ -1,0 +1,138 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Admin</title>
+</head>
+<body>
+  <h1>Admin Panel</h1>
+  <div>
+    <button id="logout">Logout</button>
+    <a href="index.html">Back to products</a>
+  </div>
+
+  <h2>Add Product</h2>
+  <form id="addForm">
+    <input id="name" placeholder="Name" required><br>
+    <textarea id="description" placeholder="Description"></textarea><br>
+    <input id="price" type="number" step="0.01" placeholder="Price"><br>
+    <input id="stock" type="number" placeholder="Stock"><br>
+    <button type="submit">Add</button>
+  </form>
+
+  <h2>Existing Products</h2>
+  <div id="list"></div>
+
+<script>
+const api = '/api';
+const token = localStorage.getItem('token') || null;
+const user = JSON.parse(localStorage.getItem('user') || 'null');
+
+if (!token) {
+  alert('Login as admin first');
+  window.location = 'login.html';
+}
+
+async function headers() {
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + token
+  };
+}
+
+document.getElementById('logout').addEventListener('click', async () => {
+  await fetch(api + '/logout', { method: 'POST', headers: await headers() });
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  window.location = 'index.html';
+});
+
+document.getElementById('addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch(api + '/products', {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify({
+      name: document.getElementById('name').value,
+      description: document.getElementById('description').value,
+      price: document.getElementById('price').value,
+      stock: document.getElementById('stock').value
+    })
+  });
+  if (res.ok) {
+    await load();
+    e.target.reset();
+  } else {
+    const msg = await res.json();
+    alert(msg.message || JSON.stringify(msg));
+  }
+});
+
+async function load() {
+  const res = await fetch(api + '/products');
+  const products = await res.json();
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  products.forEach(p => {
+    const el = document.createElement('div');
+    el.innerHTML = `
+      <strong>${p.name}</strong> — ₹${p.price} — stock: ${p.stock}
+      <div>
+        <button onclick='edit(${p.id})'>Edit</button>
+        <button onclick='del(${p.id})'>Delete</button>
+      </div>
+      <div id='edit-${p.id}' style='display:none; margin-top:10px;'>
+        <input id='name-${p.id}' value='${escapeHtml(p.name)}'><br>
+        <textarea id='desc-${p.id}'>${escapeHtml(p.description||'')}</textarea><br>
+        <input id='price-${p.id}' type='number' step='0.01' value='${p.price}'><br>
+        <input id='stock-${p.id}' type='number' value='${p.stock}'><br>
+        <button onclick='save(${p.id})'>Save</button>
+        <button onclick='cancel(${p.id})'>Cancel</button>
+      </div>
+      <hr>
+    `;
+    list.appendChild(el);
+  });
+}
+
+function escapeHtml(s) {
+  return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
+}
+
+window.edit = (id) => {
+  document.getElementById('edit-' + id).style.display = 'block';
+};
+window.cancel = (id) => {
+  document.getElementById('edit-' + id).style.display = 'none';
+};
+window.save = async (id) => {
+  const res = await fetch(api + '/products/' + id, {
+    method: 'PUT',
+    headers: await headers(),
+    body: JSON.stringify({
+      name: document.getElementById('name-'+id).value,
+      description: document.getElementById('desc-'+id).value,
+      price: document.getElementById('price-'+id).value,
+      stock: document.getElementById('stock-'+id).value
+    })
+  });
+  if (res.ok) {
+    await load();
+  } else {
+    alert((await res.json()).message || 'Error');
+  }
+};
+window.del = async (id) => {
+  if (!confirm('Delete product?')) return;
+  const res = await fetch(api + '/products/' + id, {
+    method: 'DELETE',
+    headers: await headers()
+  });
+  if (res.ok) await load();
+  else alert((await res.json()).message || 'Error');
+};
+
+load();
+</script>
+</body>
+</html>
